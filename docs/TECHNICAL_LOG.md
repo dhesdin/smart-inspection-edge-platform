@@ -805,22 +805,38 @@ Valeurs de référence (run du 7 novembre) :
 ### Contexte
 
 Mise en place d'une API pour servir les prédictions et les métriques observées en ligne et hors ligne.
-**Streamlit** continuera à servir l'interface utilisateur pour la visualisation et l'interaction, tandis que l'API FastAPI gérera les requêtes de prédiction et les métriques.
+**Streamlit** servira l'interface utilisateur pour la visualisation et l'interaction, tandis que l'API FastAPI gérera les requêtes de prédiction et les métriques.
 **Feedback Loop :** L'humain sera impliqué dans la validation des prédictions et pourra fournir des annotations ou corrections, qui seront ensuite utilisées pour améliorer les modèles.
 
 ### Décisions
 - Réponse de /predict :
 ```json
 {
-  "started_at": "Pour indiquer au format ISO 8601 la date de création",
+  "prediction_id": "uuid4 unique, sert à rattacher une correction humaine (feedback loop)",
+  "decision": "normal ou anomaly (règle score >= T)",
+  "anomaly_score": "score de l'image (max de la carte)",
+  "threshold": "seuil T du modèle",
+  "model_name": "padim ou stfpm",
+  "model_run_id": "run_id de l'artefact, remonte aux poids, au commit et au dataset",
+  "category": "catégorie du dataset",
+  "image": {"height": "hauteur reçue, avant resize", "width": "largeur reçue, avant resize"},
+  "inference_time_ms": "durée de predict() seul (transfert GPU inclus, prétraitement exclu)",
+  "created_at": "date de la prédiction, ISO 8601 UTC",
+  "anomaly_map_png": "PNG base64 de la carte, uniquement si return_map=true, sinon null"
+}
+```
+- Réponse de /metrics :
+```json
+{
+  "started_at": "heure ISO 8601 à laquelle l'API est prête (après la chauffe) : les compteurs online partent de là",
   "models": [
     {
       "model_name": "Nom du modèle",
       "category": "catégorie du dataset",
       "model_run_id": "ID du run du modèle stocké qui sert de référence",
       "offline": {
-        "source": "Source des métriques hors ligne",
-        "report_path": "Schéma du chemin vers le rapport JSON de référence des métriques hors ligne",
+        "source": "Source des métriques hors ligne (offline_test_set)",
+        "report_path": "chemin du rapport JSON du run, relatif à la racine",
         "precision": "score précision",
         "recall": "score rappel",
         "f1": "score F1",
@@ -836,23 +852,23 @@ Mise en place d'une API pour servir les prédictions et les métriques observée
         "n_predictions": "nombre de prédictions de l'API depuis chaque démarrage",
         "n_anomaly": "nombre d'anomalies détectées",
         "anomaly_rate": "taux d'anomalies détectées",
-        "window_size": "taille de la fenêtre pour le calcul des métriques en ligne",
-        "latency_window_count": "nombre de fenêtres utilisées pour le calcul de la latence",
+        "window_size": "capacité maximale de la fenêtre de latences (10 000)",
+        "latency_window_count": "nombre de latences actuellement dans la fenêtre",
         "latency_p50_ms": "latence médiane (p50) en ms",
         "latency_p95_ms": "latence 95e percentile (p95) en ms",
         "latency_mean_ms": "latence moyenne en ms",
         "latency_max_ms": "latence maximale en ms",
-        "inference_fps_estimate": "estimation du nombre d'inférences par seconde"
+        "inference_fps_estimate": "estimation du nombre d'inférences par seconde (1000 / p50)"
       }
     }
   ]
 }
 ```
-- Carte d'anomalie : PNG sur demande, échelle est fixée [0, 2T] en grayscale.
-- /metrics : 
-  - offline depuis le report du run, avec vérification run_id + T afin de garantir la cohérence des métriques 
-  - online en mémoire, remis à zéro au redémarrage : Pour la V1 il n'y a pas de persistance des métriques en ligne.
-- deque en default factory pour éviter de partager les listes entre instances de modèles, warmup afin d'éviter que la première inférence ne biaise les métriques online, et modification du make clean qui ne s'occupe plus que des caches.
+- Carte d'anomalie : PNG sur demande, échelle fixée [0, 2T] en grayscale.
+- /metrics :
+  - offline depuis le report du run, avec vérification run_id + T afin de garantir la cohérence des métriques
+  - online en mémoire, remis à zéro au redémarrage : pour la V1 il n'y a pas de persistance des métriques en ligne.
+- Une deque par modèle (default_factory) bornée à 10 000 latences, une inférence de chauffe au démarrage (non comptée dans /metrics), et modification du make clean qui ne s'occupe plus que des caches.
 
 ### Changements
 - `api/app.py`, `api/schemas.py`, `configs/api.yaml`
@@ -868,10 +884,9 @@ Commits : 2ec6713, 5b4bc5b, c732077, 381fd65
 
 ### Observations
 J'ai observé que les métriques en ligne sont remises à zéro au redémarrage, ce qui peut affecter l'interprétation des résultats si l'API est redémarrée fréquemment.
-J'ai également remarqué qu'il était plus judicieux de mettre un p50 et un p95 pour mieux représenter la distribution des latences en ligne car une simple mean est sensible aux valeurs extrêmes. (comme sur les 3 essais avec deux <2 ms et une > 25 ms).
-
+J'ai également remarqué qu'il était plus judicieux de mettre un p50 et un p95 pour mieux représenter la distribution des latences en ligne car une simple mean est sensible aux valeurs extrêmes (comme sur les 3 essais avec deux < 2 ms et une > 25 ms).
+Malgré la chauffe, certaines requêtes restent lentes (~25 ms contre ~2 ms) : l'effet de la chauffe n'est pas mesuré et la cause de ces requêtes lentes n'est pas établie.
 
 ### Appris
-J'ai appris que le deque en default factory est utile pour éviter de partager les listes entre instances de modèles, ce qui pourrait fausser les métriques en ligne si plusieurs modèles sont utilisés simultanément. Egalement permet d'éviter d'utiliser une boucle for car chaque instance de modèle dispose de sa propre liste incrémentale pourstocker les métriques en ligne.
-J'ai également appris que le warmup est important pour éviter que la première inférence ne biaise les métriques en ligne, car elle peut être significativement plus lente que les inférences suivantes.
-
+J'ai appris que default_factory crée une deque par instance : sans lui, une seule deque serait partagée et mélangerait les latences de PaDiM et de STFPM.
+J'ai aussi appris que maxlen borne la fenêtre : la mémoire reste fixe (10 000 floats par modèle) et les anciennes latences sortent automatiquement, donc les percentiles décrivent le comportement récent.
