@@ -565,14 +565,14 @@ Hypothèse du 4 octobre, non vérifiée : sur cable, les anomalies les plus rat�
 ### Prédictions (écrites et commitées AVANT exécution sur cable)
 - Classement du plus facile au plus dur (intuition, sans justification formelle, un seul classement pour les deux méthodes) : `combined`, `bent_wire`, `cut_inner_insulation`, `cut_outer_insulation`, `missing_cable`, `missing_wire`, `cable_swap`, `poke_insulation`.
 - Règle de décision sur `cable_swap` :
-  - AUROC <= 0.65 : compatible avec « aveugle » ;
+  - AUROC <= 0.65 : compatible avec "aveugle" ;
   - entre 0.65 et 0.8 : non concluant
   - si >= 0.8 : hypothèse réfutée.
 
 ### Réalisations
 - **Dataset** : chaque échantillon porte une clé `subcategory` = nom du dossier sous le split (`"good"` pour les normales), servie par `__getitem__`. Nommée `subcategory` et non `defect_category` pour ne pas la confondre avec `category` (`cable`, `bottle`…), le niveau au-dessus.
 - **`evaluate()`** : collecte la sous-catégorie dans la même itération que le score et le label (alignement garanti même avec `shuffle=True`).
-- **`_evaluate_by_subcategory`** : fonction pure (scores, labels, sous-catégories). Pour chaque type de défaut, positifs = ses échantillons anormaux ; négatifs = toutes les images normales, les mêmes pour tous les types (`n_normal` constant). Les normales sont repérées par le label et non par le nom `"good"` (métrique indépendante des noms de dossiers MVTec). Sortie triée par nom (JSON reproductible), `zip(strict=True)`, garde-fous « aucune normale » et « aucun défaut ».
+- **`_evaluate_by_subcategory`** : fonction pure (scores, labels, sous-catégories). Pour chaque type de défaut, positifs = ses échantillons anormaux ; négatifs = toutes les images normales, les mêmes pour tous les types (`n_normal` constant). Les normales sont repérées par le label et non par le nom `"good"` (métrique indépendante des noms de dossiers MVTec). Sortie triée par nom (JSON reproductible), `zip(strict=True)`, garde-fous "aucune normale" et "aucun défaut".
 - **Tests** : 6 tests sur la fonction pure (longueurs différentes, sans normale, sans défaut, ordre trié, normales identifiées par le label).
 - À compléter : tests d'`evaluate()` (clé présente, résultat identique avec et sans `shuffle`), script d'évaluation depuis les checkpoints, résultats.
 - Test d'`evaluate()` ajoutés (clé subcategory présente et correcte)
@@ -622,7 +622,7 @@ AUROC image par type de défaut (négatifs : les 58 images normales pour chaque 
 ## Date : 17 octobre 2026 (cable_swap : lecture des cartes et argmax)
 
 ### Contexte
-Le 11 octobre, l'AUROC par type de défaut est ressorti « non concluant » sur `cable_swap` (STFPM 0.736, PaDiM 0.716).
+Le 11 octobre, l'AUROC par type de défaut est ressorti "non concluant" sur `cable_swap` (STFPM 0.736, PaDiM 0.716).
 Question : sur les 12 images `cable_swap`, où tombe la zone la plus chaude des cartes, et est-elle sur le masque ?
 
 Règle de lecture de l'argmax, posée avant l'exécution : anneau blanc seulement, le cuivre n'est pas une anomalie dans cette catégorie.
@@ -664,7 +664,7 @@ Ratio au max global, STFPM : non interprétable. Les swap vont de 0.083 à 0.195
 - L'AUROC de `cable_swap` est peut-être flatté par #22. Non testé. Il faudrait recalculer l'AUROC en excluant cette image.
 
 ### Limites
-n = 12 images. Plancher de hasard de l'argmax non mesuré : 5/12 et 4/12 ne se lisent ni comme « localise » ni comme « ne localise pas ».
+n = 12 images. Plancher de hasard de l'argmax non mesuré : 5/12 et 4/12 ne se lisent ni comme "localise" ni comme "ne localise pas".
 
 ### Difficultés
 - Manipuler les dictionnaires à travers deux boucles imbriquées (méthode, puis image), en gardant la cohérence entre indices et scores.
@@ -679,7 +679,7 @@ n = 12 images. Plancher de hasard de l'argmax non mesuré : 5/12 et 4/12 ne se l
 - Apprendre à se poser les bonnes questions : qu'est-il judicieux de mesurer et d'analyser qualitativement, et qu'est-ce qui est du bruit à ignorer pour ne pas fausser l'interprétation.
 - Certaines métriques peuvent être trompeuses si elles ne sont pas interprétées dans le bon contexte.
 - Un score élevé n'est pas une localisation correcte : #22 a le score swap le plus haut des deux méthodes, pour une mauvaise raison.
-- Une impression se vérifie par un comptage : « ça a l'air de bien détecter » a été confronté à 5/12 et 4/12.
+- Une impression se vérifie par un comptage : "ça a l'air de bien détecter" a été confronté à 5/12 et 4/12.
 - Le ratio au max global est difficile à interpréter lorsque la distribution des scores est lourde comme STFPM.
 
 ---
@@ -965,3 +965,34 @@ Commits : a8c3bb9
 - Séparer /health (test de vie) et /models (description de ce qui est servi) garde chaque endpoint à un seul rôle.
 - L'historisation côté client permet de conserver un suivi des inspections sans complexité côté serveur, au prix de sa perte au rafraîchissement.
 - Le CI n'installe que les extras déclarés dans le workflow : chaque nouvel extra utilisé par les tests doit y être ajouté.
+
+---
+
+## 2026-11-28 : Rapport PDF de session d'inspection
+
+### Contexte
+Livrable "rapport PDF automatique" de la Phase 1 : après une session d'inspection dans le dashboard, pouvoir télécharger un rapport qui résume ce qui a été testé, avec quel modèle, et sa référence hors ligne.
+
+### Décisions
+- Rapport de session (généré par le dashboard à la demande) plutôt qu'un rapport d'évaluation par run ou un rapport d'exploitation périodique : c'est faisable avec les données existantes.
+- Statistiques de session calculées depuis l'historique de session, jamais depuis /metrics (qui compte depuis le démarrage de l'API et peut inclure d'autres sessions).
+- P/R/F1 étiquetés "test set hors ligne" : une session n'a aucune vérité terrain, le rapport donne les décisions du modèle, pas leur exactitude.
+- Rapport limité au modèle sélectionné, l'historique pouvant en mélanger plusieurs.
+- Vignettes des anomalies seulement, 20 au maximum (scores les plus élevés), réduites à 384 px, sans renormalisation.
+
+### Changements
+- `dashboard/report.py` (nouveau), `dashboard/client.py`, `dashboard/app.py`, `pyproject.toml` (extra dashboard), `uv.lock`, tests
+Commit : <hash>
+
+### Résultats
+- Session réelle, 4 inspections STFPM : 2 anomalies, 2 normales, p50 27.70 ms, p95 33.67 ms, max 34.35 ms (vérifiés à la main).
+- Vignettes : zone chaude localisée sur le défaut pour les deux anomalies (scores 0.0701 et 0.0474).
+- PDF de 62,5 Ko pour cette session ; pire cas testé à 20 vignettes : 1,22 Mo.
+- 229 tests passent.
+
+### Observations
+Le rapport contient deux lignes nommées 000.png, une normale et une anomalie, venant de deux dossiers différents : le nom de fichier seul ne permet pas de savoir quelle image a donné quel résultat.
+
+### Appris
+Une métrique doit être rattachée à la bonne fenêtre : les statistiques de session et celles de /metrics peuvent coïncider (API redémarrée juste avant) mais ne mesurent pas la même chose.
+Pour rattacher une correction humaine à une image (feedback loop), il faudra identifier chaque image par une empreinte de son contenu, pas par son nom.
