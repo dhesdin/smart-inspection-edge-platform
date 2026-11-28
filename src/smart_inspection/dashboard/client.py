@@ -47,6 +47,11 @@ class ApiHTTPError(ApiError):
         self.detail = detail
 
 
+def model_label(model_name: str, category: str) -> str:
+    """The display name of a model, also the key of its session data: "<model_name> / <category>"."""
+    return f"{model_name} / {category}"
+
+
 def get_api_url() -> str:
     """The API base URL: $SIP_API_URL, else http://127.0.0.1:8000."""
     return os.environ.get(API_URL_ENV, DEFAULT_API_URL).rstrip("/")
@@ -109,6 +114,11 @@ def get_models(client: httpx.Client) -> list[dict[str, Any]]:
 def get_metrics(client: httpx.Client) -> dict[str, Any]:
     """GET /metrics: started_at and the offline and online metrics of every model."""
     return _request(client, "GET", "/metrics")
+
+
+def find_model_metrics(metrics: dict[str, Any], model_name: str, category: str) -> dict[str, Any] | None:
+    """The entry of a /metrics response for one model, or None if the API does not serve it."""
+    return next((entry for entry in metrics["models"] if (entry["model_name"], entry["category"]) == (model_name, category)), None)
 
 
 def predict(client: httpx.Client, image_bytes: bytes, filename: str, content_type: str, model_name: str, category: str) -> dict[str, Any]:
@@ -175,12 +185,13 @@ def overlay_anomaly_map(image: Image.Image, anomaly_map: Image.Image, max_alpha:
     return Image.fromarray(np.round(blended).astype(np.uint8))
 
 
-def make_history_entry(prediction: dict[str, Any]) -> dict[str, Any]:
-    """One row of the session history, built from a /predict response."""
+def make_history_entry(prediction: dict[str, Any], filename: str) -> dict[str, Any]:
+    """One row of the session history, built from a /predict response and the uploaded file name."""
     created_at = datetime.datetime.fromisoformat(prediction["created_at"])
     return {
         "time (UTC)": created_at.astimezone(datetime.UTC).strftime("%H:%M:%S"),
-        "model": f"{prediction['model_name']} / {prediction['category']}",
+        "model": model_label(prediction["model_name"], prediction["category"]),
+        "file": filename,
         "decision": prediction["decision"],
         "score": prediction["anomaly_score"],
         "T": prediction["threshold"],

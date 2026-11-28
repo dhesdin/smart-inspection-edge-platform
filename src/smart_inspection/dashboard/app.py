@@ -3,12 +3,13 @@ Streamlit interface of the inspection dashboard: layout only, every API call and
 Run with `make dashboard` (streamlit run on this file); importing it has no side effect.
 """
 
+import datetime
 from typing import Any
 
 import httpx
 import streamlit as st
 
-from smart_inspection.dashboard import client
+from smart_inspection.dashboard import client, report
 
 MISSING = "n/a"
 
@@ -23,7 +24,7 @@ def _fmt(value: Any, digits: int = 4) -> str:
 
 
 def _model_label(model: dict[str, Any]) -> str:
-    return f"{model['model_name']} / {model['category']}"
+    return client.model_label(model["model_name"], model["category"])
 
 
 def render_sidebar(http: httpx.Client) -> dict[str, Any] | None:
@@ -85,7 +86,12 @@ def render_inspection(http: httpx.Client, model: dict[str, Any]) -> None:
             st.error(str(err))
             return
         st.session_state["last_result"] = {"file_id": uploaded.file_id, "prediction": prediction, "image": image, "overlay": overlay}
-        st.session_state["history"] = client.add_to_history(st.session_state.get("history", []), client.make_history_entry(prediction))
+        st.session_state["history"] = client.add_to_history(st.session_state.get("history", []), client.make_history_entry(prediction, uploaded.name))
+        st.session_state.setdefault("session_started_at", prediction["created_at"])  # first inspection of the session
+        if prediction["decision"] == "anomaly":
+            st.session_state["thumbnails"] = report.add_anomaly_thumbnail(
+                st.session_state.get("thumbnails", {}), _model_label(prediction), report.make_anomaly_thumbnail(prediction, uploaded.name, overlay)
+            )
 
     result = st.session_state.get("last_result")
     if result is None or result["file_id"] != uploaded.file_id:
@@ -114,6 +120,42 @@ def render_history() -> None:
         st.dataframe(history, hide_index=True)
 
 
+def render_report(http: httpx.Client, model: dict[str, Any]) -> None:
+    """PDF report of this session for the selected model: generated on demand (fresh /models and /metrics), then downloaded."""
+    history = st.session_state.get("history", [])
+    has_predictions = bool(report.predictions_for_model(history, model["model_name"], model["category"]))
+    # a generated report is only offered while it is up to date: same model, no prediction since
+    report_key = (_model_label(model), history[0]["prediction_id"] if history else None)
+    if st.button("Generate PDF report of this session", disabled=not has_predictions):
+        try:
+            current_model = next((m for m in client.get_models(http) if _model_label(m) == _model_label(model)), None)
+            metrics = client.get_metrics(http)
+        except client.ApiError as err:
+            st.error(str(err))
+            return
+        model_metrics = client.find_model_metrics(metrics, model["model_name"], model["category"])
+        if current_model is None or model_metrics is None:
+            st.error(f"{_model_label(model)} is no longer served by the API")
+            return
+        generated_at = datetime.datetime.now(datetime.UTC)
+        pdf = report.build_session_report(
+            generated_at=generated_at,
+            session_started_at=st.session_state.get("session_started_at"),
+            api_url=str(http.base_url),
+            model=current_model,
+            model_metrics=model_metrics,
+            metrics_started_at=metrics["started_at"],
+            history=history,
+            thumbnails=st.session_state.get("thumbnails", {}),
+        )
+        file_name = report.report_file_name(model["model_name"], model["category"], generated_at)
+        st.session_state["report"] = {"key": report_key, "data": pdf, "file_name": file_name}
+
+    generated = st.session_state.get("report")
+    if has_predictions and generated is not None and generated["key"] == report_key:
+        st.download_button(f"Download {generated['file_name']}", data=generated["data"], file_name=generated["file_name"], mime="application/pdf")
+
+
 def render_metrics(http: httpx.Client, model: dict[str, Any]) -> None:
     """Offline and online metrics of the selected model, from /metrics."""
     st.header("Metrics")
@@ -123,7 +165,7 @@ def render_metrics(http: httpx.Client, model: dict[str, Any]) -> None:
     except client.ApiError as err:
         st.error(str(err))
         return
-    entry = next((m for m in metrics["models"] if (m["model_name"], m["category"]) == (model["model_name"], model["category"])), None)
+    entry = client.find_model_metrics(metrics, model["model_name"], model["category"])
     if entry is None:
         st.warning(f"No metrics for {_model_label(model)}")
         return
@@ -166,6 +208,7 @@ def main() -> None:
             return
         render_inspection(http, model)
         render_history()
+        render_report(http, model)
         render_metrics(http, model)
 
 

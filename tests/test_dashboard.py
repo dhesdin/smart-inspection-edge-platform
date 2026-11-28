@@ -182,9 +182,10 @@ def test_history_keeps_most_recent_first_and_is_bounded():
 
 
 def test_history_entry_from_prediction():
-    assert client.make_history_entry(PREDICTION) == {
+    assert client.make_history_entry(PREDICTION, "000.png") == {
         "time (UTC)": "10:11:12",
         "model": "padim / cable",
+        "file": "000.png",
         "decision": "anomaly",
         "score": 0.75,
         "T": 0.5,
@@ -201,7 +202,7 @@ def test_dashboard_does_not_import_torch_nor_model_code():
     forbidden = ["torch", "torchvision", "smart_inspection.models", "smart_inspection.api", "smart_inspection.io"]
     code = (
         "import json, sys\n"
-        "import smart_inspection.dashboard.client, smart_inspection.dashboard.app\n"
+        "import smart_inspection.dashboard.client, smart_inspection.dashboard.report, smart_inspection.dashboard.app\n"
         f"print(json.dumps([name for name in {forbidden!r} if name in sys.modules]))\n"
     )
     result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True, timeout=120)
