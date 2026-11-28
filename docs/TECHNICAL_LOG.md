@@ -927,3 +927,41 @@ Le cache des couches : copier les fichiers de dépendances avant le code évite 
 `RUN` s'exécute une fois au build, `CMD` à chaque démarrage du conteneur.
 Dans un conteneur, l'API doit écouter sur 0.0.0.0, et le venv n'est pas activé : il faut l'ajouter au PATH.
 Mesurer avant d'optimiser : le cache uv semblait peser 1,1 Go, mais ce sont des liens physiques partagés avec le venv.
+
+---
+
+## 2026-11-28 : Dashboard Streamlit et /models
+
+### Contexte
+J'ai ajouté un dashboard Streamlit pour interagir avec l'API et visualiser les modèles disponibles via l'endpoint /models.
+Cette interface permet de visualiser les modèles disponibles, les métriques de référence (report du run) ainsi que les paramètres de décision. Elle permet également de vérifier l'état de l'API, et d'interagir avec elle pour lancer des inspections.
+
+### Décisions
+- Le dashboard est un pur client HTTP de l'API : le but est simplement d'interagir via requête afin d'éviter de recharger des poids ou du code, ainsi nous n'avons qu'une source de vérité unique pour les modèles et les décisions.
+- GET /models séparé de /health : /health reste un test de vie minimal (appelé toutes les 30 s par le healthcheck), tandis que /models décrit ce qui est servi (modèle, run_id, seuil T, règle de décision), ce qui permet au dashboard d'afficher T avant toute inspection.
+- Sidebar (état de l'API, config du modèle) ; page : inspection, historique de session, métriques.
+- Historique de session seulement : aucune persistance avant le feedback loop.
+- Conteneur séparé sans torch, démarré une fois l'API healthy.
+
+### Changements
+- `api/app.py`, `api/schemas.py` (/models), `dashboard/client.py`, `dashboard/app.py`, `dashboard.Dockerfile`, `docker-compose.yml`, `pyproject.toml` (extra dashboard), CI (extra dashboard)
+Commits : a8c3bb9
+
+### Résultats
+- Deux services healthy ; image dashboard 823 Mo (sans torch) contre 1,81 Go pour l'API.
+- STFPM bent_wire/000 : ANOMALY, 0.0474 ; good/000 : NORMAL, 0.00906.
+- /metrics après 2 inspections : n_predictions 2, anomaly_rate 0.5, p50 24.23 ms, FPS estimés 41.27.
+- CI rouge sur a8c3bb9 (extra dashboard absent du job test), puis verte.
+
+### Observations
+- Le dashboard récupère correctement la liste des modèles via /models.
+- L'état de l'API est affiché dans la sidebar.
+- Les inspections sont historisées côté client, mais l'historique est perdu au rafraîchissement de la page.
+- Le conteneur dashboard démarre uniquement après que l'API est healthy (depends_on).
+- Les métriques online sont mises à jour par l'API à chaque inspection et s'affichent au rafraîchissement du dashboard.
+
+### Appris
+- Le dashboard peut fonctionner sans charger de modèles ni de poids, ce qui économise de la RAM (image de 823 Mo sans torch contre 1,81 Go) et simplifie le déploiement.
+- Séparer /health (test de vie) et /models (description de ce qui est servi) garde chaque endpoint à un seul rôle.
+- L'historisation côté client permet de conserver un suivi des inspections sans complexité côté serveur, au prix de sa perte au rafraîchissement.
+- Le CI n'installe que les extras déclarés dans le workflow : chaque nouvel extra utilisé par les tests doit y être ajouté.
