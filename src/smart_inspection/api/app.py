@@ -26,7 +26,7 @@ from smart_inspection.io.artifact import LoadedArtifact, get_preprocessing, load
 from smart_inspection.models.base import AnomalyMethod
 
 # Uploads larger than this are rejected with 413.
-MAX_UPLOAD_BYTES = 10 * 1024 * 1024 # 10 MB max upload size
+MAX_UPLOAD_BYTES = 10 * 1024 * 1024  # 10 MB max upload size
 
 # 2.0 the fixed anomaly map scale: blanc is 2 * threshold, black is 0, values above are clipped.
 VMAX_FACTOR = 2.0
@@ -40,7 +40,7 @@ class ServedModel:
 
     artifact: LoadedArtifact
     # the methods store hook features in shared attributes: predict() is not thread-safe
-    lock: threading.Lock = field(default_factory=threading.Lock) # to avoid twice predict() calls in the same time
+    lock: threading.Lock = field(default_factory=threading.Lock)  # to avoid twice predict() calls in the same time
 
 
 def load_api_artifact_paths() -> list[Path]:
