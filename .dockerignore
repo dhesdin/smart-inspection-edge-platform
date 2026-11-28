@@ -1,0 +1,9 @@
+datasets/
+outputs/
+.venv/
+.git/
+**/__pycache__/
+.pytest_cache/
+.ruff_cache/
+*.pt
+*.pth

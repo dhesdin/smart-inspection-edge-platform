@@ -1,0 +1,9 @@
+services:
+  api:
+    build: .
+    image: sip-api
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - ./outputs/models:/app/outputs/models:ro
+      - ./outputs/reports:/app/outputs/reports:ro
