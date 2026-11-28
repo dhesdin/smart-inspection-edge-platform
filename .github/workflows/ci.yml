@@ -47,7 +47,7 @@ jobs:
 
       - name: Install dependencies
         # CPU-only torch build (no GPU on the runner), same versions as the workstation for everything else
-        run: uv sync --locked --extra train --extra cpu --extra serve --extra dev
+        run: uv sync --locked --extra train --extra cpu --extra serve --extra dashboard --extra dev
 
       - name: Run unit tests
         # integration tests need the MVTec dataset and pretrained weights: run them locally with `make test`
