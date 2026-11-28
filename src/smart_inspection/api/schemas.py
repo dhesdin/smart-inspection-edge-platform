@@ -21,6 +21,23 @@ class HealthResponse(BaseModel):
     models: list[ModelInfo]
 
 
+class ModelDetails(BaseModel):
+    """Configuration of a served model: its run, its decision threshold and rule, and its device."""
+
+    model_name: str
+    category: str
+    model_run_id: str
+    threshold: float
+    decision_rule: str
+    device: str
+
+
+class ModelsResponse(BaseModel):
+    """Configuration of every served model."""
+
+    models: list[ModelDetails]
+
+
 class ImageSize(BaseModel):
     """Size of the uploaded image, before any resize."""
 

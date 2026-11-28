@@ -1,4 +1,4 @@
-"""Inspection API: loads the deployment artifacts at startup and serves /health and /predict."""
+"""Inspection API: loads the deployment artifacts and their reports at startup and serves /health, /models, /predict and /metrics."""
 
 import base64
 import datetime
@@ -24,8 +24,10 @@ from smart_inspection.api.schemas import (
     HealthResponse,
     ImageSize,
     MetricsResponse,
+    ModelDetails,
     ModelInfo,
     ModelMetrics,
+    ModelsResponse,
     OfflineMetrics,
     OnlineMetrics,
     PredictResponse,
@@ -45,6 +47,9 @@ VMAX_FACTOR = 2.0
 # Number of most recent inference times kept per model for the /metrics latency statistics: bounds the memory
 # (10 000 floats per model) and makes the percentiles describe the recent behavior, not the whole uptime.
 LATENCY_WINDOW = 10_000
+
+# Decision rule applied by /predict (see is_anomaly()), exposed by /models.
+DECISION_RULE = "score >= threshold"
 
 router = APIRouter()
 
@@ -153,7 +158,7 @@ def load_models(model_paths: list[ModelPaths], device: str) -> dict[tuple[str, s
             report does not match it (see load_offline_metrics()).
     """
     if not model_paths:
-        raise ValueError("No artifact configured for the API")
+        raise ValueError("No model configured for the API (configs/api.yaml: models)")
     current_preprocessing = get_preprocessing()
     models: dict[tuple[str, str], ServedModel] = {}
     for paths in model_paths:
@@ -285,6 +290,24 @@ def health(request: Request) -> HealthResponse:
         for served in request.app.state.models.values()
     ]
     return HealthResponse(status="ok", models=models)
+
+
+@router.get("/models")
+def models(request: Request) -> ModelsResponse:
+    """Configuration of every served model, read from the state loaded at startup."""
+    return ModelsResponse(
+        models=[
+            ModelDetails(
+                model_name=served.artifact.model_name,
+                category=served.artifact.category,
+                model_run_id=str(served.artifact.traceability["run_id"]),
+                threshold=served.artifact.threshold,
+                decision_rule=DECISION_RULE,
+                device=str(served.artifact.method.device),
+            )
+            for served in request.app.state.models.values()
+        ]
+    )
 
 
 @router.get("/metrics")

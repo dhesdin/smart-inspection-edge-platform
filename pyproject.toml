@@ -36,10 +36,13 @@ serve = [
     "uvicorn>=0.51,<0.52",
     "python-multipart>=0.0.18",
 ]
-# Dashboard.
+# Dashboard: a pure HTTP client of the API (no torch). Lists everything it imports, core ones included.
 dashboard = [
     "streamlit>=1.59,<2.0",
     "matplotlib>=3.11,<4.0",
+    "httpx>=0.28,<1.0",
+    "numpy>=2.5,<3.0",
+    "pillow>=10.0",
 ]
 # Edge runtime (no torch). On Jetson, onnxruntime-gpu / TensorRT come from NVIDIA's
 # JetPack ecosystem, not from this CPU package: check at Phase 2.

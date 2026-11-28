@@ -371,3 +371,46 @@ def test_new_app_starts_from_zero(monkeypatch, tmp_path):
         online = _online(client)
 
     assert (online["n_predictions"], online["latency_window_count"]) == (0, 0)
+
+
+# ---------------- /models ---------------- #
+
+
+def test_models_returns_full_schema_one_entry_per_artifact(monkeypatch, tmp_path):
+    padim, stfpm = _artifact("padim"), _artifact("stfpm")
+    stfpm.threshold = 0.0123456789
+    with _client(monkeypatch, tmp_path, [padim, stfpm]) as client:
+        response = client.get("/models")
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "models": [
+            {
+                "model_name": "padim",
+                "category": "cable",
+                "model_run_id": "run_padim",
+                "threshold": padim.threshold,
+                "decision_rule": "score >= threshold",
+                "device": "cpu",
+            },
+            {
+                "model_name": "stfpm",
+                "category": "cable",
+                "model_run_id": "run_stfpm",
+                "threshold": stfpm.threshold,
+                "decision_rule": "score >= threshold",
+                "device": "cpu",
+            },
+        ]
+    }
+
+
+def test_models_does_not_touch_metrics_counters(monkeypatch, tmp_path):
+    artifact = _artifact()
+    with _client(monkeypatch, tmp_path, [artifact]) as client:
+        for _ in range(3):
+            assert client.get("/models").status_code == 200
+        online = _online(client)
+
+    assert (online["n_predictions"], online["latency_window_count"]) == (0, 0)
+    assert artifact.method.n_predict_calls == 1  # the warm-up only

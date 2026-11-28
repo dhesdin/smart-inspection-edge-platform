@@ -1,4 +1,4 @@
-.PHONY: help setup test lint format clean api
+.PHONY: help setup test lint format clean api dashboard
 
 UV := $(shell command -v uv 2>/dev/null)
 
@@ -12,6 +12,9 @@ EXTRA_FLAGS := $(foreach extra,$(subst $(comma), ,$(EXTRAS)),--extra $(extra))
 API_HOST ?= 127.0.0.1
 API_PORT ?= 8000
 
+# Dashboard: API it calls, e.g. `make dashboard SIP_API_URL=http://192.168.1.10:8000`. Streamlit listens on localhost only.
+SIP_API_URL ?= http://127.0.0.1:8000
+
 help:
 	@echo "Makefile commands:"
 	@echo "  setup 	- Set up the virtual environment and install dependencies (EXTRAS=$(EXTRAS))"
@@ -19,6 +22,7 @@ help:
 	@echo "  lint 	- Run ruff check and format"
 	@echo "  clean 	- Remove Python and tool caches (__pycache__, .pytest_cache, .ruff_cache); outputs/ is never touched"
 	@echo "  api 	- Start the inspection API with uvicorn ($(API_HOST):$(API_PORT))"
+	@echo "  dashboard - Start the Streamlit dashboard on 127.0.0.1:8501 (SIP_API_URL=$(SIP_API_URL))"
 
 setup:
 ifeq ($(strip $(UV)),)
@@ -48,3 +52,7 @@ clean:
 api:
 	@echo "Starting the inspection API on $(API_HOST):$(API_PORT)..."
 	.venv/bin/uvicorn smart_inspection.api.app:app --host $(API_HOST) --port $(API_PORT)
+
+dashboard:
+	@echo "Starting the dashboard on 127.0.0.1:8501 (API: $(SIP_API_URL))..."
+	SIP_API_URL=$(SIP_API_URL) .venv/bin/streamlit run src/smart_inspection/dashboard/app.py --server.address 127.0.0.1 --server.port 8501
