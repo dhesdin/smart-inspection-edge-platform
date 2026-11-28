@@ -30,6 +30,18 @@ def compute_threshold(scores: list, percentile: float) -> float:
     return float(threshold)
 
 
+def is_anomaly(score: float, threshold: float) -> bool:
+    """
+    Decision rule shared by evaluation and serving: a score at or above the threshold is an anomaly.
+    Args:
+        score (float): The anomaly score of an image.
+        threshold (float): The decision threshold.
+    Returns:
+        bool: True if the image is classified as anomalous.
+    """
+    return bool(score >= threshold)
+
+
 def compute_metrics(scores: list, labels: list, threshold: float) -> dict:
     """
     Evaluate the given scores against the provided labels using the specified threshold.
@@ -74,7 +86,7 @@ def compute_metrics(scores: list, labels: list, threshold: float) -> dict:
     if int(np.sum(labels == 1)) == 0:
         raise ValueError("Cannot calculate Recall: no anomalies in labels")
 
-    predictions = (scores >= threshold).astype(int)  # convert boolean array to int (0 or 1)
+    predictions = np.array([is_anomaly(score=score, threshold=threshold) for score in scores], dtype=int)  # 0 or 1
 
     # metrics int for serialize into json
     tp = int(np.sum((predictions == 1) & (labels == 1)))

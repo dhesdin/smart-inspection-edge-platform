@@ -10,6 +10,24 @@ IMAGENET_MEAN = [0.485, 0.456, 0.406]
 IMAGENET_STD = [0.229, 0.224, 0.225]
 
 
+def build_image_transform(input_size: tuple[int, int]) -> Compose:
+    """
+    Build the image preprocessing shared by training (AnomalyDataset) and serving: Resize -> ToTensor -> Normalize.
+    Expects an RGB PIL image and returns a normalized (3, H, W) float tensor.
+    Args:
+        input_size (tuple[int, int]): The (height, width) the image is resized to.
+    Returns:
+        Compose: The image transform.
+    """
+    return Compose(
+        [
+            Resize(input_size),
+            ToTensor(),  # 0-1
+            Normalize(mean=IMAGENET_MEAN, std=IMAGENET_STD),
+        ]
+    )
+
+
 class AnomalyDataset:
     """AnomalyDataset class for loading and transforming anomaly detection datasets.
     This class is designed to handle datasets for anomaly detection tasks, specifically for the MVTec Anomaly Detection dataset.
@@ -45,13 +63,7 @@ class AnomalyDataset:
             raise FileNotFoundError(f"Split path not found at {split_path}")
 
         self.samples = self._discover_samples(split_path)  # Pass the split_path to the method
-        self.transform_image = Compose(
-            [
-                Resize(self.input_size),
-                ToTensor(),  # 0-1
-                Normalize(mean=IMAGENET_MEAN, std=IMAGENET_STD),
-            ]
-        )
+        self.transform_image = build_image_transform(self.input_size)
         self.transform_mask = Compose(
             [
                 Resize(self.input_size, interpolation=InterpolationMode.NEAREST),

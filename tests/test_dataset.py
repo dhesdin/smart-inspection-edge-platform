@@ -3,9 +3,10 @@ from pathlib import Path
 import pytest
 import torch
 from PIL import Image
+from torchvision.transforms import Compose, Normalize, Resize, ToTensor
 
 from smart_inspection.config.loader import resolve_config_paths
-from smart_inspection.data.dataset import IMAGENET_MEAN, IMAGENET_STD, AnomalyDataset
+from smart_inspection.data.dataset import IMAGENET_MEAN, IMAGENET_STD, AnomalyDataset, build_image_transform
 
 
 @pytest.fixture
@@ -180,3 +181,22 @@ def test_subcategory_matches_folder_name(synthetic_dataset):
         subcategories.append(subcategory)
 
     assert sorted(set(subcategories)) == ["defect_a", "defect_b", "good"]
+
+
+# The extracted transform gives exactly the tensor of the Compose AnomalyDataset used to build inline.
+def test_build_image_transform_matches_previous_inline_compose():
+    generator = torch.Generator().manual_seed(0)
+    pixels = (torch.rand(37, 53, 3, generator=generator) * 255).to(torch.uint8).numpy()
+    image = Image.fromarray(pixels)
+    previous_compose = Compose([Resize((32, 32)), ToTensor(), Normalize(mean=IMAGENET_MEAN, std=IMAGENET_STD)])
+
+    assert torch.equal(build_image_transform((32, 32))(image), previous_compose(image))
+
+
+# AnomalyDataset preprocesses its images with build_image_transform (single source shared with the API).
+def test_dataset_image_uses_build_image_transform(synthetic_dataset):
+    sample = synthetic_dataset.samples[0]
+    with Image.open(sample["images_path"]) as image:
+        expected = build_image_transform(synthetic_dataset.input_size)(image.convert("RGB"))
+
+    assert torch.equal(synthetic_dataset[0]["image"], expected)

@@ -1,4 +1,4 @@
-.PHONY: help setup test lint format clean
+.PHONY: help setup test lint format clean api
 
 UV := $(shell command -v uv 2>/dev/null)
 
@@ -8,12 +8,17 @@ EXTRAS ?= train,cu132,export,serve,dashboard,edge,dev
 comma := ,
 EXTRA_FLAGS := $(foreach extra,$(subst $(comma), ,$(EXTRAS)),--extra $(extra))
 
+# Inspection API bind address, e.g. `make api API_HOST=0.0.0.0` to expose it on the network.
+API_HOST ?= 127.0.0.1
+API_PORT ?= 8000
+
 help:
 	@echo "Makefile commands:"
 	@echo "  setup 	- Set up the virtual environment and install dependencies (EXTRAS=$(EXTRAS))"
 	@echo "  test	-  Run unitary tests"
 	@echo "  lint 	- Run ruff check and format"
-	@echo "  clean 	- Clean up generated files and caches"
+	@echo "  clean 	- Remove Python and tool caches (__pycache__, .pytest_cache, .ruff_cache); outputs/ is never touched"
+	@echo "  api 	- Start the inspection API with uvicorn ($(API_HOST):$(API_PORT))"
 
 setup:
 ifeq ($(strip $(UV)),)
@@ -36,10 +41,10 @@ format:
 	.venv/bin/ruff check --fix . && .venv/bin/ruff format .
 
 clean:
-	@echo "WARNING ! : This will delete all models, and figures generate, all __pycache__ folders."
-	@echo "Use : Ctrl+C to cancel."
-	@echo "Running clean generated files and caches..."
-	@sleep 5
+	@echo "Removing caches..."
 	find . -type d -name "__pycache__" -exec rm -rf {} + && \
-	rm -rf .pytest_cache .ruff_cache && \
-	rm -rf outputs/models/* outputs/figures/* outputs/reports/* outputs/logs/*
+	rm -rf .pytest_cache .ruff_cache
+
+api:
+	@echo "Starting the inspection API on $(API_HOST):$(API_PORT)..."
+	.venv/bin/uvicorn smart_inspection.api.app:app --host $(API_HOST) --port $(API_PORT)

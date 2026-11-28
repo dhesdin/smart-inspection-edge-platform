@@ -55,6 +55,7 @@ class LoadedArtifact:
     """A restored artifact: the method is ready for predict(), the threshold applies as `score >= threshold`."""
 
     method: AnomalyMethod
+    model_name: str
     threshold: float
     category: str
     preprocessing: dict[str, Any]
@@ -238,7 +239,7 @@ def load_artifact(path: str | Path, device: str | torch.device) -> LoadedArtifac
         device (str | torch.device): The map_location for torch.load(); load_state() then moves the state
             to the method's own device.
     Returns:
-        LoadedArtifact: The restored method, threshold, category, preprocessing and traceability.
+        LoadedArtifact: The restored method, model name, threshold, category, preprocessing and traceability.
     Raises:
         ValueError: If the artifact is invalid, has another format_version, or its model_config differs
             from the current configuration.
@@ -257,6 +258,7 @@ def load_artifact(path: str | Path, device: str | torch.device) -> LoadedArtifac
     method.load_state(artifact["model_state"])
     return LoadedArtifact(
         method=method,
+        model_name=model_name,
         threshold=artifact["threshold"],
         category=artifact["category"],
         preprocessing=artifact["preprocessing"],

@@ -1,0 +1,5 @@
+# Deployment artifacts served by the API (paths relative to the project root).
+# Every artifact must load: one invalid artifact or a duplicated (model_name, category) aborts the startup.
+artifacts:
+  - outputs/models/threshold_protocol_cuda_20261115_152950_padim_cable.pt
+  - outputs/models/threshold_protocol_cuda_20261115_152950_stfpm_cable.pt

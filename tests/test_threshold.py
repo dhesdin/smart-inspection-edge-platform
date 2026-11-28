@@ -1,6 +1,8 @@
+import math
+
 import pytest
 
-from smart_inspection.evaluation.threshold import compute_metrics, compute_threshold
+from smart_inspection.evaluation.threshold import compute_metrics, compute_threshold, is_anomaly
 
 
 # P50 of [1, 2, 3, 4]: position = 0.50 * (4-1) = 1.5 -> interpolate values[1]=2 and values[2]=3: 2 + 0.5*(3-2) = 2.5
@@ -139,3 +141,16 @@ def test_output_types():
 
 def test_compute_threshold_output_type():
     assert type(compute_threshold([1, 2, 3, 4], 50)) is float
+
+
+# Decision rule: score >= threshold is an anomaly, the threshold itself included.
+def test_is_anomaly_at_threshold():
+    assert is_anomaly(score=0.5, threshold=0.5) is True
+
+
+def test_is_anomaly_just_below_threshold():
+    assert is_anomaly(score=math.nextafter(0.5, -math.inf), threshold=0.5) is False
+
+
+def test_is_anomaly_above_threshold():
+    assert is_anomaly(score=0.75, threshold=0.5) is True
