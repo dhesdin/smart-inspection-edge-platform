@@ -982,7 +982,7 @@ Livrable "rapport PDF automatique" de la Phase 1 : après une session d'inspecti
 
 ### Changements
 - `dashboard/report.py` (nouveau), `dashboard/client.py`, `dashboard/app.py`, `pyproject.toml` (extra dashboard), `uv.lock`, tests
-Commit : <hash>
+Commit 39cacb0
 
 ### Résultats
 - Session réelle, 4 inspections STFPM : 2 anomalies, 2 normales, p50 27.70 ms, p95 33.67 ms, max 34.35 ms (vérifiés à la main).
