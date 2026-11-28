@@ -890,3 +890,40 @@ Malgré la chauffe, certaines requêtes restent lentes (~25 ms contre ~2 ms) : l
 ### Appris
 J'ai appris que default_factory crée une deque par instance : sans lui, une seule deque serait partagée et mélangerait les latences de PaDiM et de STFPM.
 J'ai aussi appris que maxlen borne la fenêtre : la mémoire reste fixe (10 000 floats par modèle) et les anciennes latences sortent automatiquement, donc les percentiles décrivent le comportement récent.
+
+---
+
+## 2026-11-28 : Docker (image CPU, docker compose)
+
+### Contexte
+Lancer l'API d'une seule commande (`docker compose up`), dans un environnement identique quelle que soit la machine.
+
+### Décisions
+- Artefacts et reports montés en volume, en lecture seule, et non copiés dans l'image : un report va avec son artefact, et changer de modèle (par exemple après une promotion du feedback loop) ne demande aucun rebuild. L'image se construit depuis un clone propre.
+- Image CPU d'abord (portable, plus légère) ; GPU et Jetson en Phase 2.
+- Poids ImageNet téléchargés pendant le build (nom lu dans common.yaml), pour éviter un téléchargement à chaque démarrage.
+- Utilisateur non-root, port publié uniquement sur 127.0.0.1.
+- `restart: unless-stopped` (retour après un crash ou un reboot, sauf arrêt volontaire), healthcheck sur /health en Python (pas de curl dans l'image slim), logs bornés à 3 × 10 Mo.
+- Publication des artefacts pour des tiers : reportée au moment de publier.
+
+### Changements
+- `Dockerfile`, `.dockerignore`, `docker-compose.yml`
+Commits : 34dbb79
+
+### Résultats
+- Contexte de build : 791 Ko grâce au `.dockerignore`.
+- Image : 1,81 Go sur disque, 416 Mo compressés ; dépendances ~1,1 Go ; poids ImageNet 45 Mo.
+- `docker compose up` : /health OK, modèles sur CPU ; conteneur `healthy` en 4 s ; 748 Mio de RAM au repos.
+- PaDiM good/000 : CPU 12.10379409790039 contre GPU 12.10368537902832 (écart 1,09e-4), même décision.
+- STFPM bent_wire/000 sur CPU : 0.0474, "anomaly".
+- Latence CPU : 16 ms (PaDiM), 23 ms (STFPM), n = 1.
+
+### Observations
+Les scores CPU et GPU ne sont pas identiques au bit près : sans effet ici, mais une image dont le score est très proche de T pourrait changer de décision selon le matériel.
+Un premier conteneur ne publiait aucun port malgré une configuration correcte : il a fallu le recréer (`docker compose down` puis `up --force-recreate`).
+
+### Appris
+Le cache des couches : copier les fichiers de dépendances avant le code évite de réinstaller torch à chaque modification.
+`RUN` s'exécute une fois au build, `CMD` à chaque démarrage du conteneur.
+Dans un conteneur, l'API doit écouter sur 0.0.0.0, et le venv n'est pas activé : il faut l'ajouter au PATH.
+Mesurer avant d'optimiser : le cache uv semblait peser 1,1 Go, mais ce sont des liens physiques partagés avec le venv.
