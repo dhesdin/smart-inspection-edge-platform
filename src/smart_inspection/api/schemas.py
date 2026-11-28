@@ -42,3 +42,53 @@ class PredictResponse(BaseModel):
     inference_time_ms: float
     created_at: str
     anomaly_map_png: str | None
+
+
+class OfflineMetrics(BaseModel):
+    """Metrics measured once on the labeled test set by the threshold protocol, read from its report."""
+
+    source: Literal["offline_test_set"]
+    report_path: str
+    precision: float
+    recall: float
+    f1: float
+    TP: int
+    FP: int
+    FN: int
+    TN: int
+    roc_auc: float
+    roc_auc_pixel: float
+    n_samples: int
+
+
+class OnlineMetrics(BaseModel):
+    """Metrics of the successful /predict calls since the startup (in memory, reset on restart)."""
+
+    n_predictions: int
+    n_anomaly: int
+    anomaly_rate: float | None
+    window_size: int
+    latency_window_count: int
+    latency_p50_ms: float | None
+    latency_p95_ms: float | None
+    latency_mean_ms: float | None
+    latency_max_ms: float | None
+    # 1000 / p50: theoretical throughput of one model whose calls are serialized; an estimate, not a measured rate
+    inference_fps_estimate: float | None
+
+
+class ModelMetrics(BaseModel):
+    """Offline and online metrics of one served model."""
+
+    model_name: str
+    category: str
+    model_run_id: str
+    offline: OfflineMetrics
+    online: OnlineMetrics
+
+
+class MetricsResponse(BaseModel):
+    """Metrics of every served model."""
+
+    started_at: str
+    models: list[ModelMetrics]
